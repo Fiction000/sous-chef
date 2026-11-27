@@ -17555,6 +17555,7 @@ var TOOLS = [
         proposal_id: { type: "string", description: "For accept and reject." },
         zooms: { type: "boolean", description: "rough_cut: include zoom suggestions (default true)." },
         cuts: { type: "boolean", description: "rough_cut: include cut suggestions (default true)." },
+        scope: { type: "string", enum: ["auto", "new", "all"], description: "rough_cut: 'new' covers only footage no earlier rough cut went over (footage added since), 'all' the whole edit. Default 'auto': new footage only when some was already rough cut. Cuts the user turned down in an earlier rough cut (skipped, or put back) are never suggested again." },
         media_id: { type: "string", description: "activity: which take." },
         from_us: { type: "integer", description: "activity: start of the source range (optional)." },
         to_us: { type: "integer", description: "activity: end of the source range (optional)." }
@@ -17876,7 +17877,7 @@ async function callTool(api2, name, args) {
   if (name === "suggest") {
     needPid();
     if (args.action === "rough_cut")
-      return text(await api2.post(`/api/p/${pid}/roughcut`, { by: "agent", zooms: args.zooms !== false, cuts: args.cuts !== false }));
+      return text(await api2.post(`/api/p/${pid}/roughcut`, { by: "agent", zooms: args.zooms !== false, cuts: args.cuts !== false, ...args.scope === "new" || args.scope === "all" ? { scope: args.scope } : {} }));
     if (args.action === "list") {
       const r = await api2.get(`/api/p/${pid}/proposals`);
       return text({ proposals: r.proposals.map((p) => ({ id: p.id, by: p.by, summary: p.summary, items: p.items.length, sample: p.items.slice(0, 12).map((i) => `${i.kind}: ${i.label}`) })) });

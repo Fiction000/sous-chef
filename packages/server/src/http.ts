@@ -25,7 +25,7 @@ import { addReference, listReferences, referenceFrame, referencesBriefing, refer
 import { frameOf, listTemplates, overlayKey, renderOverlay, renderedOverlays, staleOverlays } from "./overlays.js";
 import { Jobs, type Job } from "./jobs.js";
 import { addThumbnail, addThumbRef, clockLabel, descriptionTemplate, readPublish, readPublishSettings, removeThumbnail, removeThumbRef, saveThumbnailBytes, thumbnailPath, thumbRefPath, timedOutline, writePublish, writePublishSettings } from "./publish.js";
-import { answerRoughCut, readHistoryFile, recordRoughCut, teachPrompt, writeLessonReport } from "./lessons.js";
+import { answerRoughCut, footageState, type RoughCutMemory, readHistoryFile, recordRoughCut, roughCutMemory, sortByMemory, teachPrompt, writeLessonReport } from "./lessons.js";
 import { cutSuggestions, dropProposal, getProposal, listProposals, saveProposal, summarize, usableOps, zoomSuggestions } from "./proposals.js";
 import { missingFor, prepareMedia, preparedState, proxyPath, thumbsPath, wavePath } from "./prepare.js";
 import { listTranscripts, readTranscript, sidecarPython, transcribeMedia } from "./transcribe.js";
@@ -792,20 +792,30 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
         const body = await readJson(req).catch(() => ({}) as Record<string, unknown>);
         const wantZooms = body.zooms !== false;
         const wantCuts = body.cuts !== false;
+        // "new": only footage no answered rough cut has been over; "all": everything; otherwise new when there is new and old.
+        const scope = body.scope === "new" || body.scope === "all" ? body.scope : "auto";
         // Zooms on their own are "Auto zoom": they do not replace a rough cut waiting for an answer.
         const title = wantCuts ? "Rough cut" : "Auto zoom";
         const job = jobs.start("roughcut", p.id, title, async (h) => {
           const transcripts: Record<string, Awaited<ReturnType<typeof readTranscript>>> = {};
           for (const id of await listTranscripts(p.dir)) transcripts[id] = await readTranscript(p.dir, id);
           const project = p.project;
+          // What earlier rough cuts went over and which of their cuts the owner turned down.
+          const memory = wantCuts ? await roughCutMemory(p.dir, project, await readHistoryFile(p.dir)).catch((): RoughCutMemory => ({ covered: {}, declined: {} })) : ({ covered: {}, declined: {} } as RoughCutMemory);
+          const state = footageState(project, memory, transcripts as never);
+          const newOnly = wantCuts && (scope === "new" || (scope === "auto" && state.fresh && state.old));
+          if (newOnly && !state.fresh) return { proposal: null, summary: "No new footage to rough cut" };
+          const seen = (mediaId: string, us: number) => (memory.covered[mediaId] ?? []).some(([a, b]) => us >= a && us < b);
+          const include = newOnly ? (x: { mediaId: string; startUs: number; endUs: number }) => !seen(x.mediaId, (x.startUs + x.endUs) / 2) : undefined;
           // Flubbed lines are found by reading the transcript, which Hermes does; without Hermes the word-matching finder works alone.
           let judged: Awaited<ReturnType<typeof judgeRetakes>> = [];
           if (wantCuts && body.smart !== false) {
             h.update(0.02, "Hermes is reading the transcript for flubbed lines");
-            judged = await judgeRetakes(project, transcripts, p.dir, (done, total) => h.update(0.02 + (done / total) * 0.3, `Hermes is reading the transcript for flubbed lines${total > 1 ? ` (part ${done + 1} of ${total})` : ""}`));
+            judged = await judgeRetakes(project, transcripts, p.dir, (done, total) => h.update(0.02 + (done / total) * 0.3, `Hermes is reading ${newOnly ? "the new footage" : "the transcript"} for flubbed lines${total > 1 ? ` (part ${done + 1} of ${total})` : ""}`), undefined, include);
           }
           const readByHermes = judged !== null;
-          const cuts = wantCuts ? cutSuggestions(project, transcripts, { ...((body.options ?? {}) as object), judged: judged ?? [] } as never) : [];
+          const sorted = sortByMemory(project, wantCuts ? cutSuggestions(project, transcripts, { ...((body.options ?? {}) as object), judged: judged ?? [] } as never) : [], memory, newOnly);
+          const cuts = sorted.items;
           let zooms: ReturnType<typeof zoomSuggestions> = [];
           if (wantZooms) {
             const main = project.tracks.find((t) => t.kind === "main");
@@ -821,19 +831,22 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
             }
             zooms = zoomSuggestions(project, cuts, activity, cuts.length);
           }
+          if (newOnly) zooms = sortByMemory(project, zooms, memory, true).items;
           const items = [...cuts, ...zooms];
-          if (!items.length) return { proposal: null, summary: wantCuts ? "Nothing to suggest" : "No good places to zoom found" };
+          const turnedDown = sorted.declined ? `Left out ${sorted.declined} cut${sorted.declined === 1 ? "" : "s"} you turned down before.` : undefined;
+          if (!items.length) return { proposal: null, summary: wantCuts ? (newOnly ? "Nothing to suggest in the new footage" : "Nothing to suggest") : "No good places to zoom found", ...(turnedDown ? { note: turnedDown } : {}) };
           // One of each at a time: a new one replaces an older one nobody answered.
           for (const old of await listProposals(p.dir)) {
             if (!old.summary.startsWith(title)) continue;
             await answerRoughCut(p.dir, old.id, "replaced").catch(() => undefined);
             await dropProposal(p.dir, old.id);
           }
-          const proposal = await saveProposal(p.dir, { by: body.by === "agent" ? "agent" : "user", summary: `${title}: ${summarize(items)}`, baseRevision: project.revision, items });
+          const proposal = await saveProposal(p.dir, { by: body.by === "agent" ? "agent" : "user", summary: `${title}${newOnly ? " (new footage)" : ""}: ${summarize(items)}`, baseRevision: project.revision, items });
           // Kept as offered, so how the owner finishes it can be learned from later.
           if (wantCuts) await recordRoughCut(p.dir, project, proposal).catch(() => undefined);
           broadcast({ type: "proposals", projectId: p.id });
-          return { proposal: proposal.id, summary: proposal.summary, items: items.length, ...(readByHermes ? {} : { note: "Hermes could not be reached, so reworded retakes were not looked for." }) };
+          const notes = [turnedDown, readByHermes ? undefined : "Hermes could not be reached, so reworded retakes were not looked for."].filter(Boolean);
+          return { proposal: proposal.id, summary: proposal.summary, items: items.length, newOnly, ...(notes.length ? { note: notes.join(" ") } : {}) };
         });
         return sendJson(res, 200, { job });
       }

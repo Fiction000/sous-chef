@@ -266,7 +266,7 @@ export const api = {
   exportCancel: (pid: string, jobId: string) => call<ExportJob>("POST", `/api/p/${pid}/export/${jobId}/cancel`),
   exportList: (pid: string) => call<{ jobs: ExportJob[] }>("GET", `/api/p/${pid}/export`),
   proposals: (pid: string) => call<{ proposals: Proposal[] }>("GET", `/api/p/${pid}/proposals`),
-  roughcut: (pid: string, body: { zooms?: boolean; cuts?: boolean } = {}) => call<{ job: Job }>("POST", `/api/p/${pid}/roughcut`, body),
+  roughcut: (pid: string, body: { zooms?: boolean; cuts?: boolean; scope?: "new" | "all" } = {}) => call<{ job: Job }>("POST", `/api/p/${pid}/roughcut`, body),
   proposalAccept: (pid: string, id: string, itemIds?: string[]) => call<{ accepted: number; skipped: number }>("POST", `/api/p/${pid}/proposals/${id}/accept`, { itemIds }),
   proposalCreate: (pid: string, body: { by: "user" | "agent"; summary: string; items: { kind: string; label: string; ops: Op[]; savedUs: number; clipId?: string; mediaId?: string; atUs?: number }[] }) =>
     call<Proposal>("POST", `/api/p/${pid}/proposals`, body),

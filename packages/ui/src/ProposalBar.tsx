@@ -18,6 +18,7 @@ export function ProposalBar({ editor, proposal }: { editor: Editor; proposal: Pr
   const kinds = Object.keys(NAMES).filter((k) => proposal.items.some((i) => i.kind === k));
   const on = proposal.items.filter((i) => !skipped.has(i.id));
   const saved = on.reduce((s, i) => s + i.savedUs, 0);
+  const newOnly = proposal.summary.startsWith("Rough cut (new footage)");
 
   const setMany = (items: Suggestion[], keep: boolean) => {
     const next = new Set(skipped);
@@ -36,7 +37,7 @@ export function ProposalBar({ editor, proposal }: { editor: Editor; proposal: Pr
   return (
     <div className="proposal" role="region" aria-label="Suggested edits">
       <div className="proposal-head">
-        <strong>{proposal.by === "agent" ? "Hermes suggests" : /^Tighten/.test(proposal.summary) ? proposal.summary : proposal.summary.startsWith("Auto zoom") ? "Suggested zooms" : "Suggested rough cut"}</strong>
+        <strong>{proposal.by === "agent" ? "Hermes suggests" : /^Tighten/.test(proposal.summary) ? proposal.summary : proposal.summary.startsWith("Auto zoom") ? "Suggested zooms" : newOnly ? "Suggested rough cut of the new footage" : "Suggested rough cut"}</strong>
         <span className="dim">{proposal.items.length} change{proposal.items.length === 1 ? "" : "s"}{saved > 0 ? ` · ${clock(saved, 0)} shorter` : ""}</span>
       </div>
       {kinds.map((kind) => {
@@ -68,6 +69,11 @@ export function ProposalBar({ editor, proposal }: { editor: Editor; proposal: Pr
           {on.length === proposal.items.length ? "Accept all" : `Accept ${on.length}`}
         </button>
         <button onClick={() => void editor.rejectProposal(proposal)}>Reject</button>
+        {newOnly && (
+          <button className="ghost" onClick={() => void editor.roughCut("all")} title="Footage an earlier rough cut went over was left alone. This goes over the whole edit again and replaces these suggestions. Cuts you turned down before still stay out.">
+            Rough cut everything
+          </button>
+        )}
       </div>
     </div>
   );

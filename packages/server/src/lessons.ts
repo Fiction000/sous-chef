@@ -190,6 +190,77 @@ export function roughCutsFromHistory(now: Project, records: HistoryRecord[]): Ro
   return out;
 }
 
+// ---------------------------------------------------------------- remembering earlier rough cuts
+
+export interface RoughCutMemory {
+  /** What played of each recording when an answered rough cut was offered: footage a rough cut has been over. */
+  covered: Ranges;
+  /** Cuts an earlier rough cut offered that still play: the owner skipped them, or cut them and put them back. */
+  declined: Ranges;
+}
+
+/** What earlier rough cuts of this project went over, and which of their cuts the owner turned down. */
+export async function roughCutMemory(projectDir: string, project: Project, history: HistoryRecord[]): Promise<RoughCutMemory> {
+  // Both: rough cuts kept since this existed, and accepted ones found in the edit history (older ones are only there).
+  // One found both ways counts the same twice, which changes nothing.
+  const recs = [...(await readRecords(projectDir)), ...roughCutsFromHistory(project, history)];
+  const now = coverage(project).kept;
+  const covered: Ranges = {};
+  const declined: Ranges = {};
+  for (const r of recs) {
+    for (const [m, list] of Object.entries(r.kept)) (covered[m] ??= []).push(...list);
+    for (const it of r.items) {
+      if (it.verdict !== "accepted" && it.verdict !== "skipped") continue;
+      for (const [m, list] of Object.entries(it.ranges)) {
+        // Mostly still playing: said no to, or cut and put back.
+        if (total(intersect(list, now[m] ?? [])) >= 0.5 * total(list)) (declined[m] ??= []).push(...list);
+      }
+    }
+  }
+  for (const m of Object.keys(covered)) covered[m] = merge(covered[m]!);
+  for (const m of Object.keys(declined)) declined[m] = merge(declined[m]!);
+  return { covered, declined };
+}
+
+/** Whether a rough cut now would find speech no answered rough cut has been over yet, and speech one has. */
+export function footageState(project: Project, memory: RoughCutMemory, transcripts: Transcripts): { fresh: boolean; old: boolean } {
+  let fresh = false;
+  let old = false;
+  for (const [m, kept] of Object.entries(coverage(project).kept)) {
+    const words = transcripts[m]?.words ?? [];
+    if (!words.length) continue;
+    const spoken = (rs: Range[]) => words.some((w) => rs.some(([a, b]) => (w.startUs + w.endUs) / 2 >= a && (w.startUs + w.endUs) / 2 < b));
+    const seen = intersect(kept, memory.covered[m] ?? []);
+    if (spoken(minus(kept, seen))) fresh = true;
+    if (spoken(seen)) old = true;
+  }
+  return { fresh, old };
+}
+
+/**
+ * Drops suggestions the owner already turned down, and, for a rough cut of the new footage only,
+ * suggestions on footage an earlier rough cut went over. A suggestion counts as on something when most of it is.
+ */
+export function sortByMemory<S extends { kind: string; ops: Op[] }>(project: Project, items: S[], memory: RoughCutMemory, newOnly: boolean): { items: S[]; declined: number; old: number } {
+  const out: S[] = [];
+  let declined = 0;
+  let old = 0;
+  for (const s of items) {
+    const where: Ranges = removedBy(project, s.ops);
+    for (const op of s.ops) if (op.op === "zoom.add") (where[op.mediaId] ??= []).push([op.startUs, op.endUs]);
+    const size = Object.values(where).reduce((n, r) => n + total(r), 0);
+    if (!size) {
+      out.push(s);
+      continue;
+    }
+    const share = (ranges: Ranges) => Object.entries(where).reduce((n, [m, r]) => n + total(intersect(r, ranges[m] ?? [])), 0) / size;
+    if (newOnly && share(memory.covered) > 0.5) old++;
+    else if (s.kind !== "zoom" && share(memory.declined) >= 0.5) declined++;
+    else out.push(s);
+  }
+  return { items: out, declined, old };
+}
+
 // ---------------------------------------------------------------- the report
 
 function wordsIn(t: Transcript | null | undefined, [s, e]: Range): string {

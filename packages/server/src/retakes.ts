@@ -40,8 +40,8 @@ Transcript:
 `;
 
 /** The kept words as numbered text, split into pieces a model reads in one go. */
-export function numberedChunks(seq: SeqItem[]): string[] {
-  const kept = seq.map((item, i) => ({ item, i })).filter((x) => !x.item.removed);
+export function numberedChunks(seq: SeqItem[], include: (item: SeqItem) => boolean = () => true): string[] {
+  const kept = seq.map((item, i) => ({ item, i })).filter((x) => !x.item.removed && include(x.item));
   const words = kept.filter((x) => x.item.kind === "word");
   if (words.length < 12) return [];
   const chunks: string[] = [];
@@ -125,9 +125,11 @@ export async function judgeRetakes(
   cwd: string,
   progress: (done: number, total: number) => void = () => {},
   ask: (question: string, session?: string) => Promise<string> = (q, s) => askHermes(q, cwd, s ? 15 * 60_000 : 4 * 60_000, undefined, s ? { session: s } : {}),
+  /** Only these words are read (a rough cut of the new footage); the rest of the edit is left alone. */
+  include: (item: SeqItem) => boolean = () => true,
 ): Promise<Judged[] | null> {
   const seq = sequence(project, transcripts);
-  const chunks = numberedChunks(seq);
+  const chunks = numberedChunks(seq, include);
   if (!chunks.length) return [];
   const found: Judged[] = [];
   let answered = 0;
@@ -164,7 +166,7 @@ export async function judgeRetakes(
   }
   if (!answered) return null;
   // Keep what is sane: inside the transcript, not huge, and not overlapping an earlier pick.
-  const words = seq.filter((x) => x.kind === "word" && !x.removed).length;
+  const words = seq.filter((x) => x.kind === "word" && !x.removed && include(x)).length;
   const out: Judged[] = [];
   let total = 0;
   for (const j of found.sort((p, q) => p.from - q.from)) {

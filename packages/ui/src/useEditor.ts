@@ -60,7 +60,8 @@ export interface Editor {
   /** Suggestions the owner has unticked; they are not applied on accept. */
   skipped: Set<string>;
   setSkipped: (s: Set<string>) => void;
-  roughCut: () => Promise<void>;
+  /** scope: "all" also goes over footage an earlier rough cut covered; by default only new footage is, when there is some. */
+  roughCut: (scope?: "all") => Promise<void>;
   /** Zoom suggestions only, without cuts. */
   autoZoom: () => Promise<void>;
   acceptProposal: (p: Proposal) => Promise<void>;
@@ -177,8 +178,9 @@ export function useEditor(pid: string): Editor | null {
             if (e.job.kind === "transcribe") loadTranscripts().catch(() => undefined);
             if (e.job.kind === "prepare") loadCache().catch(() => undefined);
             else if (e.job.kind === "roughcut") {
-              const r = (e.job as { result?: { proposal?: string | null; summary?: string } }).result;
-              notify(r?.proposal ? `${e.job.label} is ready to review` : `${e.job.label}: ${e.job.label === "Auto zoom" ? "no good places to zoom found" : "nothing to suggest"}`);
+              const r = (e.job as { result?: { proposal?: string | null; summary?: string; note?: string; newOnly?: boolean } }).result;
+              const head = r?.proposal ? `${e.job.label}${r.newOnly ? " of the new footage" : ""} is ready to review` : e.job.label === "Auto zoom" ? "Auto zoom: no good places to zoom found" : r?.summary ?? `${e.job.label}: nothing to suggest`;
+              notify(r?.note ? `${head}. ${r.note}` : head);
             } else notify(`${e.job.label}: done`);
           } else if (e.job.state === "failed") notify(`${e.job.label} failed: ${e.job.error ?? ""}`, "error");
           return;
@@ -276,9 +278,9 @@ export function useEditor(pid: string): Editor | null {
     [pid, fail, notify],
   );
 
-  const roughCut = useCallback(async () => {
+  const roughCut = useCallback(async (scope?: "all") => {
     try {
-      await api.roughcut(pid);
+      await api.roughcut(pid, scope ? { scope } : {});
     } catch (e) {
       fail(e);
     }

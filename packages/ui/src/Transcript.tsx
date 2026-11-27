@@ -267,7 +267,7 @@ export function Transcript({ editor }: { editor: Editor }) {
         <button
           onClick={() => void editor.roughCut()}
           disabled={seq.length === 0 || jobs.some((j) => j.kind === "roughcut")}
-          title="Suggest cuts for flubbed lines (the first try of a line you said again), filler words and long silences, and zooms. Hermes reads the transcript, so it takes a minute. Nothing changes until you accept."
+          title="Suggest cuts for flubbed lines (the first try of a line you said again), filler words and long silences, and zooms. Hermes reads the transcript, so it takes a minute. Nothing changes until you accept. If you add footage after a rough cut, only the new footage is gone over, and cuts you turned down before are not suggested again."
         >
           Rough cut
         </button>
