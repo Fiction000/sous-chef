@@ -63,6 +63,26 @@ def _launch_command() -> list[str] | None:
     return None
 
 
+# What the edit server is given of this process's environment. The dashboard holds Hermes's
+# provider keys and the editor needs none of them (it asks Hermes through its own `hermes`
+# subprocess, which loads its own configuration), so only these are passed on.
+_PASS_ENV = (
+    "PATH", "PATHEXT", "HOME", "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "USERNAME", "USER", "LOGNAME",
+    "LOCALAPPDATA", "APPDATA", "PROGRAMDATA", "SYSTEMROOT", "SYSTEMDRIVE", "WINDIR", "COMSPEC",
+    "TEMP", "TMP", "TMPDIR", "LANG", "LC_ALL", "XDG_RUNTIME_DIR", "XDG_DATA_HOME", "XDG_CONFIG_HOME",
+    "HERMES_HOME", "CUDA_PATH", "CUDA_VISIBLE_DEVICES",
+)
+
+
+def _server_env() -> dict[str, str]:
+    env = {k: os.environ[k] for k in _PASS_ENV if os.environ.get(k)}
+    # The editor's own settings (data folder, which hermes, debug switches).
+    env.update({k: v for k, v in os.environ.items() if k.startswith("SOUS_CHEF_")})
+    # Makes the desktop app's own binary behave as plain Node; plain Node ignores it.
+    env["ELECTRON_RUN_AS_NODE"] = "1"
+    return env
+
+
 def _start() -> None:
     command = _launch_command()
     if command is None:
@@ -70,8 +90,7 @@ def _start() -> None:
     home = _home()
     home.mkdir(parents=True, exist_ok=True)
     command += ["--idle-exit-minutes", str(IDLE_EXIT_MINUTES), "--log", str(home / "server.log")]
-    # ELECTRON_RUN_AS_NODE makes the desktop app's own binary behave as plain Node; plain Node ignores it.
-    env = {**os.environ, "ELECTRON_RUN_AS_NODE": "1"}
+    env = _server_env()
     flags = 0
     if sys.platform == "win32":
         flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW
