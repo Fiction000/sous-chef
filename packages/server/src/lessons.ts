@@ -41,6 +41,8 @@ export interface RoughCutRecord {
 }
 
 export const LESSONS_SKILL = "sous-chef-cut-lessons";
+/** Skill descriptions must fit Hermes's 60-character skill index. */
+export const LESSONS_DESCRIPTION = "Use for Sous Chef rough cuts. How this owner wants cuts.";
 const dirOf = (projectDir: string) => path.join(projectDir, "learning", "roughcuts");
 
 // ---------------------------------------------------------------- ranges
@@ -391,15 +393,36 @@ export async function writeLessonReport(projectDir: string, project: Project, tr
 }
 
 /** What Hermes is asked to do with the reports. */
-export function teachPrompt(reports: { name: string; path: string; findings: number }[]): string {
+/** How much report text goes into the Teach Hermes message (the rest stays in the file). */
+const TEACH_REPORT_CHARS = 16000;
+const TEACH_TOTAL_CHARS = 60000;
+
+/**
+ * The message that asks Hermes to learn from finished edits. The reports themselves go into the
+ * message, so Hermes never has to open the files: a file tool that fails would otherwise look
+ * like an empty report and nothing would be learned.
+ */
+export function teachPrompt(reports: { name: string; path: string; findings: number; markdown?: string }[]): string {
+  let room = TEACH_TOTAL_CHARS;
+  const bodies = reports.map((r) => {
+    const md = (r.markdown ?? "").trim();
+    if (!md) return `(The report for ${r.name} is in ${r.path}; read it with read_file.)`;
+    const take = Math.max(0, Math.min(md.length, TEACH_REPORT_CHARS, room));
+    room -= take;
+    if (take >= md.length) return md;
+    return `${md.slice(0, take)}\n\n(Report cut short here. The full report is in ${r.path}.)`;
+  });
+  const one = reports.length === 1;
   return [
-    `Learn how I like my rough cuts finished. ${reports.length === 1 ? "This report compares" : "These reports compare"} the rough cuts you suggested with how I finished the edit:`,
-    ...reports.map((r) => `- ${r.name}: ${r.path} (${r.findings} things I changed)`),
+    `Learn how I like my rough cuts finished. ${one ? "This report compares" : "These reports compare"} the rough cuts you suggested with how I finished the edit:`,
+    ...reports.map((r) => `- ${r.name} (${r.findings} things I changed)`),
     "",
-    "1. Read each report with read_file. Quoted words are from the transcript; [brackets] mark what was cut or put back.",
+    `1. ${one ? "The report is" : "The reports are"} below, between the REPORT lines. Quoted words are from the transcript; [brackets] mark what was cut or put back.`,
     `2. Load your skill "${LESSONS_SKILL}" with skill_view if it exists, so you add to what you already learned instead of starting over.`,
     `3. Work out the patterns: what kinds of cuts I undo, what I say no to, and what I cut that you left in. Only patterns that show up more than once, or that are very clear, become lessons. Long stretches and footage taken off the timeline are usually content changes, not lessons: leave them out unless the words make it plain.`,
-    `4. Create or update the skill "${LESSONS_SKILL}" with skill_manage. Description: "Use when making or reviewing a Sous Chef rough cut. How this owner wants cuts." Body: short imperative rules, each with one or two real quoted examples, plus how many times you saw it. Keep lessons that still hold, change ones the new reports contradict, and keep it under about 60 lines.`,
+    `4. Create or update the skill "${LESSONS_SKILL}" with skill_manage. If it is new, use the description "${LESSONS_DESCRIPTION}"; if it exists, keep its description. Body: short imperative rules, each with one or two real quoted examples, plus how many times you saw it. Keep lessons that still hold, change ones the new reports contradict, and keep it under about 60 lines.`,
     "5. Tell me in a few bullets what you learned and what changed in the skill.",
+    "",
+    ...reports.flatMap((r, k) => [`===== REPORT: ${r.name} =====`, bodies[k], `===== END REPORT: ${r.name} =====`, ""]),
   ].join("\n");
 }

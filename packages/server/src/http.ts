@@ -860,10 +860,9 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
         const { createHash } = await import("node:crypto");
         const { readFile: readText } = await import("node:fs/promises");
         const hash = (s: string) => createHash("sha1").update(s).digest("hex");
-        const taughtFile = path.join(p.dir, "learning", "taught.json");
-        const before = await readText(taughtFile, "utf8").then((t) => (JSON.parse(t) as { hash?: string }).hash).catch(() => undefined);
-        // This project again only if the edit has changed since Hermes last learned from it.
-        if (here.roughCuts && before !== hash(here.markdown)) reports.push({ name: name(p.dir), path: here.path, findings: here.findings, roughCuts: here.roughCuts });
+        // The project you are in always goes in (pressing Teach Hermes here means "learn from this", even
+        // if an earlier try failed); other projects only until Hermes has learned from them once.
+        if (here.roughCuts) reports.push({ name: name(p.dir), path: here.path, findings: here.findings, roughCuts: here.roughCuts });
         for (const e of (await readProjectLog()).slice(0, 60)) {
           if (reports.length >= 9) break;
           const dir = e.path;
@@ -884,11 +883,13 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
           return sendJson(res, 200, { reports, prompt: null, message: reports.length ? "Nothing to learn yet: the rough cuts were finished as Hermes suggested." : here.roughCuts ? "Hermes already learned from this edit. Change more, or teach again after the next rough cut." : "Nothing to learn yet: do a rough cut, answer it, and finish the edit first." });
         }
         const { writeFile } = await import("node:fs/promises");
+        const withText: (typeof useful[number] & { markdown: string })[] = [];
         for (const r of useful) {
           const md = await readText(r.path, "utf8").catch(() => "");
+          withText.push({ ...r, markdown: md });
           await writeFile(path.join(path.dirname(r.path), "taught.json"), JSON.stringify({ at: new Date().toISOString(), findings: r.findings, hash: hash(md) }), "utf8").catch(() => undefined);
         }
-        return sendJson(res, 200, { reports: useful, prompt: teachPrompt(useful) });
+        return sendJson(res, 200, { reports: useful, prompt: teachPrompt(withText) });
       }
       if (what === "activity" && rest[1] && method === "GET") {
         const media = p.project.media.find((m) => m.id === rest[1]);
