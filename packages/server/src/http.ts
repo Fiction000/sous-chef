@@ -25,7 +25,7 @@ import { addReference, listReferences, referenceFrame, referencesBriefing, refer
 import { frameOf, listTemplates, overlayKey, renderOverlay, renderedOverlays, staleOverlays } from "./overlays.js";
 import { Jobs, type Job } from "./jobs.js";
 import { addThumbnail, addThumbRef, clockLabel, descriptionTemplate, readPublish, readPublishSettings, removeThumbnail, removeThumbRef, saveThumbnailBytes, thumbnailPath, thumbRefPath, timedOutline, writePublish, writePublishSettings } from "./publish.js";
-import { answerRoughCut, footageState, type RoughCutMemory, readHistoryFile, recordRoughCut, roughCutMemory, sortByMemory, teachPrompt, writeLessonReport } from "./lessons.js";
+import { answerRoughCut, footageState, type RoughCutMemory, readHistoryFile, recordRoughCut, roughCutMemory, sortByMemory, teachPrompt, writeLessonReport, CHAT_MAX_CHARS } from "./lessons.js";
 import { cutSuggestions, dropProposal, getProposal, listProposals, saveProposal, summarize, usableOps, zoomSuggestions } from "./proposals.js";
 import { missingFor, prepareMedia, preparedState, proxyPath, thumbsPath, wavePath } from "./prepare.js";
 import { listTranscripts, readTranscript, sidecarPython, transcribeMedia } from "./transcribe.js";
@@ -985,7 +985,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
         const hasImages = Array.isArray(body.images) && body.images.length > 0;
         const text = String(body.text ?? "").trim() || (hasImages ? "(see the picture)" : "");
         if (!text) throw new HttpError(400, "text is required", "invalid");
-        if (text.length > 8000) throw new HttpError(400, "That message is too long", "invalid");
+        if (text.length > CHAT_MAX_CHARS) throw new HttpError(400, "That message is too long", "invalid");
         // What Hermes needs to know to act on the right thing. Only plain facts from the editor go in.
         const say = (v: unknown, max = 80) => String(v ?? "").replace(/[\r\n\[\]]/g, " ").slice(0, max);
         const at = Number(body.playheadUs);

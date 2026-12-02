@@ -396,6 +396,9 @@ export async function writeLessonReport(projectDir: string, project: Project, tr
 /** How much report text goes into the Teach Hermes message (the rest stays in the file). */
 const TEACH_REPORT_CHARS = 16000;
 const TEACH_TOTAL_CHARS = 60000;
+/** Longest chat message the editor accepts. It goes to Hermes on standard input, so there is no command-line limit;
+ * it has to fit the Teach Hermes message (all reports plus the instructions). */
+export const CHAT_MAX_CHARS = 100_000;
 
 /**
  * The message that asks Hermes to learn from finished edits. The reports themselves go into the

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LESSONS_DESCRIPTION, teachPrompt } from "../src/lessons.js";
+import { CHAT_MAX_CHARS, LESSONS_DESCRIPTION, teachPrompt } from "../src/lessons.js";
 
 describe("teachPrompt", () => {
   it("puts the report text in the message, so Hermes needs no file read", () => {
@@ -19,5 +19,9 @@ describe("teachPrompt", () => {
   it("asks for a skill description that fits the 60-character index", () => {
     expect(LESSONS_DESCRIPTION.length).toBeLessThanOrEqual(60);
     expect(teachPrompt([{ name: "C", path: "r", findings: 1, markdown: "m" }])).toContain(LESSONS_DESCRIPTION);
+  });
+  it("always fits in a chat message, even with nine long reports", () => {
+    const many = Array.from({ length: 9 }, (_, k) => ({ name: `P${k}`, path: `p${k}/report.md`, findings: 40, markdown: "y".repeat(30000) }));
+    expect(teachPrompt(many).length).toBeLessThan(CHAT_MAX_CHARS);
   });
 });
