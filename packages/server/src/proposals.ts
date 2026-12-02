@@ -4,6 +4,7 @@ import path from "node:path";
 import {
   applyTransaction,
   compile,
+  retargetRemove,
   roughCut,
   sourceToTimeline,
   type Op,
@@ -63,16 +64,22 @@ export function usableOps(project: Project, proposal: Proposal, itemIds?: string
   let skipped = 0;
   for (const item of proposal.items) {
     if (want && !want.has(item.id)) continue;
-    const ok = item.ops.every((op) => {
+    // Cuts follow the footage, not the clip they were worked out on: a clip split after the rough cut
+    // was made still gets every cut, on whichever piece now holds it.
+    const mine: Op[] = [];
+    let ok = true;
+    for (const op of item.ops) {
       if (op.op === "range.remove") {
-        const clip = project.items[op.clipId];
-        return clip?.type === "clip" && op.endUs > clip.sourceInUs && op.startUs < clip.sourceOutUs;
-      }
-      if (op.op === "zoom.add") return project.media.some((m) => m.id === op.mediaId);
-      return true;
-    });
+        const pieces = retargetRemove(project, op, item.mediaId);
+        if (!pieces.length) ok = false;
+        mine.push(...pieces);
+      } else if (op.op === "zoom.add") {
+        if (!project.media.some((m) => m.id === op.mediaId)) ok = false;
+        mine.push(op);
+      } else mine.push(op);
+    }
     if (ok) {
-      ops.push(...item.ops);
+      ops.push(...mine);
       used++;
     } else skipped++;
   }

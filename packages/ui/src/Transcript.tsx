@@ -60,7 +60,7 @@ export function Transcript({ editor }: { editor: Editor }) {
   const proposedSet = useMemo(() => {
     const out = new Set<number>();
     if (!editor.proposals.length) return out;
-    const ranges = proposedRanges(editor.proposals, editor.skipped);
+    const ranges = proposedRanges(editor.proposals, editor.skipped, project);
     seq.forEach((it, i) => {
       const list = ranges.get(it.clipId);
       if (!list) return;
@@ -69,7 +69,7 @@ export function Transcript({ editor }: { editor: Editor }) {
       if (list.some((r) => (it.kind === "pause" ? r.startUs < it.endUs && r.endUs > it.startUs && r.kind === "silence" : mid >= r.startUs && mid < r.endUs))) out.add(i);
     });
     return out;
-  }, [seq, editor.proposals, editor.skipped]);
+  }, [seq, project, editor.proposals, editor.skipped]);
 
   // A selection made against an older transcript may point past the end.
   useEffect(() => {

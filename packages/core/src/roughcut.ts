@@ -246,16 +246,47 @@ export interface Proposal {
 }
 
 /** The source ranges a proposal would remove from a clip, for drawing them ghosted. */
-export function proposedRanges(proposals: Proposal[], skip: Set<string> = new Set()): Map<string, { startUs: Us; endUs: Us; kind: string; id: string }[]> {
+/**
+ * A suggested cut aimed at the clips as they are now. A suggestion names the clip it was worked out on, but the
+ * owner may split, trim or move that clip before answering: the cut then goes to whichever pieces of the same
+ * recording hold that stretch now (split across them when it spans a split), on the same track. A stretch no
+ * piece holds any more (deleted footage) gives nothing.
+ */
+export function retargetRemove(project: Project, op: Extract<Op, { op: "range.remove" }>, mediaId?: string): Extract<Op, { op: "range.remove" }>[] {
+  const named = project.items[op.clipId];
+  const media = named?.type === "clip" ? named.mediaId : mediaId;
+  if (!media) return [];
+  const trackOf = (id: string) => project.tracks.find((t) => t.items.includes(id));
+  const home = trackOf(op.clipId);
+  const tracks = home ? [home] : project.tracks;
+  const out: Extract<Op, { op: "range.remove" }>[] = [];
+  for (const t of tracks) {
+    for (const id of t.items) {
+      const c = project.items[id];
+      if (c?.type !== "clip" || c.mediaId !== media) continue;
+      const startUs = Math.max(op.startUs, c.sourceInUs);
+      const endUs = Math.min(op.endUs, c.sourceOutUs);
+      if (endUs - startUs < 1000) continue;
+      const piece = { ...op, clipId: c.id, startUs, endUs };
+      if (out.length) delete piece.id; // an id names one range
+      out.push(piece);
+    }
+  }
+  return out;
+}
+
+export function proposedRanges(proposals: Proposal[], skip: Set<string> = new Set(), project?: Project): Map<string, { startUs: Us; endUs: Us; kind: string; id: string }[]> {
   const map = new Map<string, { startUs: Us; endUs: Us; kind: string; id: string }[]>();
   for (const p of proposals) {
     for (const item of p.items) {
       if (skip.has(item.id)) continue;
       for (const op of item.ops) {
         if (op.op !== "range.remove") continue;
-        const list = map.get(op.clipId) ?? [];
-        list.push({ startUs: op.startUs, endUs: op.endUs, kind: item.kind, id: item.id });
-        map.set(op.clipId, list);
+        for (const o of project ? retargetRemove(project, op, item.mediaId) : [op]) {
+          const list = map.get(o.clipId) ?? [];
+          list.push({ startUs: o.startUs, endUs: o.endUs, kind: item.kind, id: item.id });
+          map.set(o.clipId, list);
+        }
       }
     }
   }
