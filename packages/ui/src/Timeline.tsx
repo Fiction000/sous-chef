@@ -132,7 +132,9 @@ function TransitionKnobs({ editor, pps }: { editor: Editor; pps: number }) {
         );
       })}
       {open && cut && createPortal(
-        <div ref={pop} className="tr-pop" role="dialog" aria-label="Transition" style={{ left: Math.max(160, Math.min(window.innerWidth - 160, open.x)), top: open.y - 10 }}>
+        // The popup is portalled to <body> but React still bubbles its events through the timeline, whose
+        // pointerdown captures the pointer for scrubbing; stop it here so the click lands on the button.
+        <div ref={pop} className="tr-pop" role="dialog" aria-label="Transition" onPointerDown={(e) => e.stopPropagation()} style={{ left: Math.max(160, Math.min(window.innerWidth - 160, open.x)), top: open.y - 10 }}>
           <div className="tr-pop-head">
             <strong>Transition at {clock(cut.atUs)}</strong>
             <span>{cut.inside ? "Where a stretch was cut out" : "Between two clips"}</span>

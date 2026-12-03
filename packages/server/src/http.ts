@@ -1057,7 +1057,7 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
           {
             schema: 1, id: templateId(name), name, description: String(body.description ?? "").slice(0, 300), createdAt: new Date().toISOString(),
             lengthUs: cap.lengthUs, contents: cap.contents, media, tracks: cap.body.tracks as never, hasMain: cap.hasMain,
-            ...({ mainSpeed: cap.body.mainSpeed, markers: cap.body.markers } as object),
+            ...({ mainSpeed: cap.body.mainSpeed, markers: cap.body.markers, ...(cap.body.zooms ? { zooms: cap.body.zooms } : {}) } as object),
           },
           Boolean(body.replace),
         );
@@ -1090,8 +1090,8 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
           ...tr,
           items: (tr.items as { type: string; mediaId?: string }[]).flatMap((it) => (it.type === "clip" ? (map.has(it.mediaId!) ? [{ ...it, mediaId: map.get(it.mediaId!) }] : []) : [it])),
         }));
-        const extra = t as unknown as { mainSpeed?: number; markers?: unknown[] };
-        ops.push({ op: "template.insert", template: { name: t.name, mainSpeed: extra.mainSpeed ?? 1, tracks: tracks as never, markers: (extra.markers ?? []) as never }, ...(Number.isFinite(Number(body.atUs)) ? { atUs: Math.max(0, Math.round(Number(body.atUs))) } : {}) });
+        const extra = t as unknown as { mainSpeed?: number; markers?: unknown[]; zooms?: unknown[] };
+        ops.push({ op: "template.insert", template: { name: t.name, mainSpeed: extra.mainSpeed ?? 1, tracks: tracks as never, markers: (extra.markers ?? []) as never, ...(extra.zooms?.length ? { zooms: extra.zooms as never } : {}) }, ...(Number.isFinite(Number(body.atUs)) ? { atUs: Math.max(0, Math.round(Number(body.atUs))) } : {}) });
         const result = await p.apply({ baseRevision: p.project.revision, by: body.by === "agent" ? "agent" : "user", summary: `Insert template: ${t.name}`, ops } as never);
         prepare(p);
         renderOverlays(p);

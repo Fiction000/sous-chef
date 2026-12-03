@@ -1,6 +1,6 @@
-import { clipDurationUs } from "./compile.js";
+import { clipDurationUs, compile, sourceToTimeline } from "./compile.js";
 import { clone } from "./project.js";
-import type { Item, Project, TemplateBody, Us } from "./types.js";
+import type { Item, Project, TemplateBody, TemplateZoom, Us } from "./types.js";
 
 export interface Captured {
   body: TemplateBody;
@@ -15,15 +15,15 @@ export interface Captured {
 /**
  * Copies a stretch of the open timeline into a template: main-track clips
  * that lie wholly inside it, and pictures, video, sound, text, graphics and
- * markers that start inside it. Times become relative to the start. Zooms
- * belong to a recording, not a place in time, so they are left out.
+ * markers that start inside it, and zooms that start inside it. Times become relative to the start.
+ * Zooms are kept as timeline times, so inserting the template zooms whatever footage is there.
  */
 export function captureTemplate(project: Project, fromUs: Us, toUs: Us, name: string): Captured {
   const from = Math.max(0, Math.round(Math.min(fromUs, toUs)));
   const to = Math.round(Math.max(fromUs, toUs));
   if (to - from < 100_000) throw new Error("Choose a stretch of at least a tenth of a second");
   const cut = project.settings.cut;
-  const counts = { main: 0, video: 0, picture: 0, audio: 0, text: 0, graphic: 0 };
+  const counts = { main: 0, video: 0, picture: 0, audio: 0, text: 0, graphic: 0, zoom: 0 };
   const mediaIds = new Set<string>();
   let end = 0;
   const tracks: TemplateBody["tracks"] = [];
@@ -76,7 +76,20 @@ export function captureTemplate(project: Project, fromUs: Us, toUs: Us, name: st
     tracks.push({ kind: "overlay", name: "Overlays", items });
   }
   const markers = project.markers.filter((m) => m.timeUs >= from && m.timeUs < to).map((m) => ({ ...m, timeUs: m.timeUs - from }));
-  if (!tracks.length) throw new Error("Nothing starts in that stretch: no clips, pictures, sound, text or graphics");
+  // Zooms are stored against their recording; keep the ones that start inside the stretch, in timeline time.
+  const zooms: TemplateZoom[] = [];
+  const plan = compile(project);
+  for (const z of Object.values(project.items)) {
+    if (z.type !== "zoom") continue;
+    const s = sourceToTimeline(plan, z.mediaId, z.startUs);
+    if (s === null || s < from || s >= to) continue;
+    const e = sourceToTimeline(plan, z.mediaId, z.endUs - 1);
+    const endTl = e !== null && e > s ? e + 1 : s + Math.round((z.endUs - z.startUs) / (project.settings.mainSpeed || 1));
+    zooms.push({ startUs: s - from, endUs: endTl - from, rect: [...z.rect] as TemplateZoom["rect"], inUs: z.inUs, outUs: z.outUs, maxScale: z.maxScale });
+    end = Math.max(end, endTl - from);
+    counts.zoom++;
+  }
+  if (!tracks.length && !zooms.length) throw new Error("Nothing starts in that stretch: no clips, pictures, sound, text, graphics or zooms");
   const names: [number, string, string][] = [
     [counts.main, "main clip", "main clips"],
     [counts.video, "video", "videos"],
@@ -84,10 +97,11 @@ export function captureTemplate(project: Project, fromUs: Us, toUs: Us, name: st
     [counts.audio, "sound", "sounds"],
     [counts.text, "text", "texts"],
     [counts.graphic, "graphic", "graphics"],
+    [counts.zoom, "zoom", "zooms"],
   ];
   const contents = names.filter(([c]) => c > 0).map(([c, one, many]) => `${c} ${c === 1 ? one : many}`).join(", ");
   return {
-    body: { name, mainSpeed: project.settings.mainSpeed || 1, tracks, markers },
+    body: { name, mainSpeed: project.settings.mainSpeed || 1, tracks, markers, ...(zooms.length ? { zooms } : {}) },
     mediaIds: [...mediaIds],
     lengthUs: Math.max(end, 100_000),
     hasMain,

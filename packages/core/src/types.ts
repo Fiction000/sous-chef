@@ -237,6 +237,18 @@ export interface TemplateBody {
   mainSpeed: number;
   tracks: { kind: TrackKind; name: string; items: Item[] }[];
   markers: Marker[];
+  /** Zooms, in timeline time from the template's start. Put back onto whatever footage is there when inserted. */
+  zooms?: TemplateZoom[];
+}
+
+/** A zoom kept in a template: where it sits in the template's time, and how it frames. */
+export interface TemplateZoom {
+  startUs: Us;
+  endUs: Us;
+  rect: Rect;
+  inUs: Us | null;
+  outUs: Us | null;
+  maxScale: number | null;
 }
 
 export interface StoredTimeline {

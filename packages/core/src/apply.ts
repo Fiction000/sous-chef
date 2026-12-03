@@ -1,4 +1,4 @@
-import { clipDurationUs, compile, type Segment } from "./compile.js";
+import { clipDurationUs, compile, timelineToSource, type Segment } from "./compile.js";
 import { mainClipsOf, mainEndUs, settleMain } from "./layout.js";
 import { clone, defaultTransform, diff, fillSettings } from "./project.js";
 import {
@@ -18,6 +18,7 @@ import {
   type Overlay,
   type TextStyle,
   type StoredTimeline,
+  type TemplateZoom,
 } from "./types.js";
 
 export interface ApplyOptions {
@@ -233,7 +234,7 @@ function loadTimeline(p: Project, t: StoredTimeline): void {
 }
 
 /** Copies a put-away timeline (or a template) into the one being edited. Without `ripple`, nothing already there moves. */
-function insertTimeline(p: Project, src: StoredTimeline, atUs: number | null, opts: ApplyOptions, ripple = true): void {
+function insertTimeline(p: Project, src: StoredTimeline, atUs: number | null, opts: ApplyOptions, ripple = true): number {
   const cut = p.settings.cut;
   const lengthOf = (c: Clip) => clipDurationUs(c, cut);
   const srcItems = Object.values(src.items);
@@ -306,6 +307,26 @@ function insertTimeline(p: Project, src: StoredTimeline, atUs: number | null, op
   for (const m of src.markers) p.markers.push({ id: fresh("k"), timeUs: m.timeUs + at, label: m.label });
   p.markers.sort((a, b) => a.timeUs - b.timeUs);
   settleMain(p);
+  return at;
+}
+
+/** Puts a template's zooms onto the footage now playing at those times (each stays inside one piece). */
+function placeTemplateZooms(p: Project, zooms: TemplateZoom[], at: number, k: number, by: Transaction["by"], opts: ApplyOptions): void {
+  const plan = compile(p);
+  for (const tz of zooms) {
+    const a = at + Math.round(tz.startUs * k);
+    const b = at + Math.round(tz.endUs * k);
+    const hit = timelineToSource(plan, a);
+    if (!hit) continue;
+    const seg = hit.segment;
+    const endTl = Math.min(b, seg.tlEndUs);
+    const srcEnd = seg.srcInUs + Math.round((endTl - seg.tlStartUs) * seg.speed);
+    if (srcEnd - hit.srcUs < 100_000) continue;
+    const clash = Object.values(p.items).some((i) => i.type === "zoom" && i.mediaId === seg.mediaId && i.startUs < srcEnd && hit.srcUs < i.endUs);
+    if (clash) continue;
+    const id = takeId(p, undefined, "z", opts);
+    p.items[id] = { id, type: "zoom", mediaId: seg.mediaId, startUs: hit.srcUs, endUs: srcEnd, rect: [...tz.rect] as Rect, inUs: tz.inUs, outUs: tz.outUs, maxScale: tz.maxScale, by };
+  }
 }
 
 /**
@@ -825,11 +846,14 @@ function applyOp(p: Project, op: Op, by: Transaction["by"], opts: ApplyOptions):
         }
         src.tracks.push({ id: `tt${src.tracks.length}`, kind: tr.kind, name: tr.name || tr.kind, muted: false, locked: false, items: ids });
       }
-      if (!Object.keys(src.items).length) fail("invalid", "The template is empty");
+      const tzooms = Array.isArray(t.zooms) ? t.zooms : [];
+      if (!Object.keys(src.items).length && !tzooms.length) fail("invalid", "The template is empty");
       const made = Number(t.mainSpeed) || 1;
       const now = p.settings.mainSpeed || 1;
       if (Math.abs(made - now) > 1e-9) rescaleTimeline(src, made, now, p.settings, new Set(p.media.filter((m) => m.kind === "image").map((m) => m.id)));
-      insertTimeline(p, src, op.atUs === undefined ? null : needInt(op.atUs, "atUs"), opts, hasMain);
+      const atUs = op.atUs === undefined ? null : needInt(op.atUs, "atUs");
+      const at = Object.keys(src.items).length ? insertTimeline(p, src, atUs, opts, hasMain) : Math.max(0, atUs ?? 0);
+      if (tzooms.length) placeTemplateZooms(p, tzooms, at, made / now, by, opts);
       return null;
     }
     case "timeline.insert": {
