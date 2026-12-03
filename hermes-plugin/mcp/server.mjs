@@ -17160,7 +17160,7 @@ __export(tools_exports, {
 });
 
 // packages/core/dist/compile.js
-var MIN_KEEP_US = 1e3;
+var MIN_KEEP_US = 5e4;
 function keptRanges(clip, cut) {
   const holes = [];
   for (const r of clip.removed) {

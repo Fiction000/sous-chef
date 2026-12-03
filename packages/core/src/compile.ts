@@ -73,7 +73,11 @@ export interface Plan {
   audioFadeUs: Us;
 }
 
-const MIN_KEEP_US = 1_000;
+/**
+ * Shortest stretch worth keeping between cuts. Anything under a frame (even at 24 fps)
+ * holds no picture, and ffmpeg fails the whole export on an empty piece.
+ */
+const MIN_KEEP_US = 50_000;
 
 /**
  * The source ranges of a clip that actually play: its range minus the removed
