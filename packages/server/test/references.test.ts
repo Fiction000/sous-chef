@@ -28,8 +28,8 @@ describe("reference videos", () => {
     const ref = await addReference(video, "the intro");
     expect(ref).toMatchObject({ name: "Ref Clip", note: "the intro", width: 180, height: 320 });
     expect(ref.durationUs).toBeGreaterThan(3_900_000);
-    // The same path again (any case) is the same reference.
-    const again = await addReference(video.toUpperCase(), "pacing");
+    // The same path again is the same reference (in any case on Windows, where paths ignore case).
+    const again = await addReference(process.platform === "win32" ? video.toUpperCase() : video, "pacing");
     expect(again.id).toBe(ref.id);
     expect((await listReferences()).map((r) => [r.note, r.missing])).toEqual([["pacing", false]]);
 
