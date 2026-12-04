@@ -21,7 +21,8 @@ if (process.platform === "win32") app.setAppUserModelId(APP_ID);
  * shortcut to the launcher is never swapped back to electron.exe by a run from source.
  */
 function ensureShortcut(): void {
-  if (process.platform !== "win32") return;
+  // The installer makes its own shortcut, with the same app id.
+  if (process.platform !== "win32" || app.isPackaged) return;
   try {
     const link = path.join(app.getPath("appData"), "Microsoft", "Windows", "Start Menu", "Programs", `${APP_NAME}.lnk`);
     const fromSource = /^electron\.exe$/i.test(path.basename(process.execPath));

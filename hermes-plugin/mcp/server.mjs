@@ -17072,6 +17072,10 @@ function entryBuild(entry) {
   try {
     return Math.round(statSync(path.join(path.dirname(entry), "http.js")).mtimeMs);
   } catch {
+  }
+  try {
+    return Math.round(statSync(entry).mtimeMs);
+  } catch {
     return 0;
   }
 }

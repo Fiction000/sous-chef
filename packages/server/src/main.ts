@@ -1,11 +1,21 @@
 #!/usr/bin/env node
 import { randomBytes } from "node:crypto";
-import { appendFileSync } from "node:fs";
+import { appendFileSync, existsSync } from "node:fs";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { editorUrl, findServer, homeDir, lockFile, migrateHome } from "./connect.js";
 import { startServer } from "./http.js";
+
+/**
+ * The installed app carries its own ffmpeg, in resources/ffmpeg (this file is in
+ * resources/app/packages/server/dist). It goes at the end of PATH, so an ffmpeg already installed
+ * on the computer is still the one used.
+ */
+const bundledFfmpeg = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..", "..", "ffmpeg");
+if (existsSync(path.join(bundledFfmpeg, process.platform === "win32" ? "ffmpeg.exe" : "ffmpeg"))) {
+  process.env.PATH = [process.env.PATH, bundledFfmpeg].filter(Boolean).join(path.delimiter);
+}
 
 function arg(name: string): string | undefined {
   const i = process.argv.indexOf(`--${name}`);

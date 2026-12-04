@@ -66,6 +66,11 @@ function entryBuild(entry: string): number {
     // The server stamps itself with http.js, the file that holds the stamp code.
     return Math.round(statSync(path.join(path.dirname(entry), "http.js")).mtimeMs);
   } catch {
+    /* bundled (the installed app): the entry itself was built at the same time */
+  }
+  try {
+    return Math.round(statSync(entry).mtimeMs);
+  } catch {
     return 0;
   }
 }

@@ -1,0 +1,33 @@
+# Installers for Windows (NSIS .exe) and Linux (AppImage, .deb).  npm run dist
+appId: com.tonbistudio.sous-chef
+productName: Sous Chef
+copyright: MIT License
+electronVersion: 45.4.1
+directories:
+  app: dist-app/stage
+  output: dist-app/release
+  buildResources: packages/desktop/assets
+# Plain files, not an asar archive: the server runs Python and HyperFrames scripts from its own folder.
+asar: false
+npmRebuild: false
+extraResources:
+  - from: dist-app/ffmpeg
+    to: ffmpeg
+win:
+  target: [nsis]
+  icon: packages/desktop/assets/icon.ico
+  artifactName: Sous-Chef-Setup.${ext}
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  shortcutName: Sous Chef
+linux:
+  target: [AppImage, deb]
+  icon: packages/desktop/assets/icon.png
+  category: AudioVideo
+  maintainer: Tonbi Studio (https://github.com/tonbistudio/sous-chef)
+  synopsis: Local, agent-driven video editor
+  artifactName: Sous-Chef-${arch}.${ext}
+publish: null

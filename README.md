@@ -79,6 +79,12 @@ server, so an edit made by the agent shows up in the editor at once.
   itself). The manual editor works without it.
 - For motion graphics: `npx` able to fetch `hyperframes` (Apache-2.0) on first use.
 
+## Download
+
+Installers for Windows and Linux (64-bit) are on the [latest release](https://github.com/tonbistudio/sous-chef/releases/latest): `Sous-Chef-Setup.exe`, `Sous-Chef-x86_64.AppImage` and `Sous-Chef-amd64.deb`. They include ffmpeg. Transcription (WhisperX) and the agent ([Hermes Agent](https://github.com/NousResearch/hermes-agent)) are installed separately, as below. The Windows installer is not code-signed yet, so SmartScreen may warn: choose More info, then Run anyway. On macOS, run it from source.
+
+Making them: `npm run build && npm run dist` builds the installer for the OS you are on into `dist-app/release`. Pushing a `v*` tag builds both on GitHub Actions and attaches them to the release.
+
 ## Run it
 
 ```bash
