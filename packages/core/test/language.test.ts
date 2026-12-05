@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyTransaction, captionCues, compile, createProject, groupJapaneseWords, joinWords, parseLanguage, roughCut, searchSequence, sequence, type EngineWord, type Op, type Project, type Transcript, type Word } from "../src/index";
+import { applyTransaction, captionCues, compile, createProject, fillerSet, groupJapaneseWords, joinWords, parseLanguage, roughCut, searchSequence, sequence, type EngineWord, type Op, type Project, type Transcript, type Word } from "../src/index";
 
 const S = 1_000_000;
 let n = 0;
@@ -75,6 +75,10 @@ describe("fillers by language", () => {
     expect(fillers("So um we uh build it.")).toEqual(["um", "uh"]);
     expect(fillers("So um we uh build it.", "en")).toEqual(["um", "uh"]);
     expect(fillers("So えー we build it.", "en")).toEqual([]);
+  });
+
+  it("has no list for a language named like a property of every object", () => {
+    for (const name of ["toString", "constructor", "__proto__"]) expect(fillerSet(name)).toEqual({ always: [], setOff: [] });
   });
 
   it("cuts nothing in a language without a list, unless the request names the words", () => {

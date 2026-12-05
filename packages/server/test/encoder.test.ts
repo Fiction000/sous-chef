@@ -19,6 +19,13 @@ describe("encoder choice", () => {
     expect(ENCODERS.h264_videotoolbox.export(21).join(" ")).toBe("-c:v h264_videotoolbox -profile:v high -q:v 58");
   });
 
+  it("makes proxies without B-frames on every encoder", () => {
+    for (const [name, args] of Object.entries(ENCODERS)) {
+      expect(args.proxy.slice(0, 2)).toEqual(["-c:v", name]);
+      expect(args.proxy.join(" ")).toMatch(/ -bf 0$/);
+    }
+  });
+
   it("leaves the other encoders' settings as they were", () => {
     expect(ENCODERS.libx264.export(21).join(" ")).toBe("-c:v libx264 -preset veryfast -crf 21");
     expect(ENCODERS.h264_nvenc.export(21).join(" ")).toBe("-c:v h264_nvenc -preset p5 -rc vbr -cq 21 -b:v 0");

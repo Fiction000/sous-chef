@@ -29,5 +29,8 @@ describe("word timing from the audio", () => {
     expect(found[0]).toMatchObject({ text: "uh?", startUs: 1500 * ms, guessed: true });
     // In a Japanese take the guess is written as a Japanese hesitation, so the rough cut knows it.
     expect(unheardFillers(words, lv, "ja")[0]!.text).toBe("えー?");
+    expect(unheardFillers(words, lv, "en")[0]!.text).toBe("uh?");
+    // A language with no filler list gets no guess: an English "uh" does not belong in its transcript.
+    for (const language of ["de", "fr", "toString"]) expect(unheardFillers(words, lv, language)).toEqual([]);
   });
 });

@@ -36,7 +36,8 @@ export const FILLERS: Record<string, FillerSet> = {
 
 /** A language without a list gets no filler cuts: another language's list would cut real words (German "um", "er"). */
 export function fillerSet(language: string | undefined): FillerSet {
-  return FILLERS[language ?? DEFAULT_LANGUAGE] ?? { always: [], setOff: [] };
+  const code = language ?? DEFAULT_LANGUAGE;
+  return Object.hasOwn(FILLERS, code) ? FILLERS[code]! : { always: [], setOff: [] };
 }
 
 /** A word reduced to what is compared: no punctuation, no case, and a long vowel mark counted once. */

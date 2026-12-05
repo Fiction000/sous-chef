@@ -1,7 +1,7 @@
 import { existsSync } from "node:fs";
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
-import type { Transcript, Word } from "@sous-chef/core";
+import { DEFAULT_LANGUAGE, type Transcript, type Word } from "@sous-chef/core";
 
 /**
  * Speech-to-text word times are approximate: a word's end is often marked
@@ -11,6 +11,8 @@ import type { Transcript, Word } from "@sous-chef/core";
  * into a neighbouring word. The engine's own transcript file is left as it is;
  * the adjusted copy lives in the project's cache.
  */
+/** What an unwritten hesitation is shown as, for the languages that have a filler list. */
+const GUESSES: Record<string, string> = { en: "uh?", ja: "えー?" };
 const FRAME_S = 0.01;
 const MAX_TAIL_US = 400_000;
 const MAX_LEAD_US = 250_000;
@@ -105,10 +107,11 @@ export function refineWords(words: Word[], levels: Float32Array): Word[] {
  * than the room, and adds each as an unsure "uh?" so it shows in the
  * transcript and the rough cut can offer to remove it.
  */
-export function unheardFillers(words: Word[], levels: Float32Array, language?: string): Word[] {
-  // The guess is written as the language's own hesitation, so the rough cut recognises it.
-  const guess = language === "ja" ? "えー?" : "uh?";
-  if (!levels.length || words.length < 2) return [];
+export function unheardFillers(words: Word[], levels: Float32Array, language = DEFAULT_LANGUAGE): Word[] {
+  // The guess is written as the language's own hesitation, so the rough cut recognises it. A language
+  // without a filler list gets none: an English "uh" does not belong in its transcript.
+  if (!Object.hasOwn(GUESSES, language) || !levels.length || words.length < 2) return [];
+  const guess = GUESSES[language]!;
   const sorted = Float32Array.from(levels).sort();
   const speech = sorted[Math.floor(sorted.length * 0.9)]!;
   const quiet = quietLevel(levels);

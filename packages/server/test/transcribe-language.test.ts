@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -6,7 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { startServer, type RunningServer } from "../src/http.js";
 import { finalTranscript } from "../src/transcribe.js";
 
-const TOKEN = "test-token-0123456789";
+const TOKEN = randomBytes(16).toString("hex");
 let tmp: string;
 let server: RunningServer;
 let pid: string;
@@ -85,6 +86,13 @@ describe("transcription language", () => {
   it("can be named for one request, and passes other codes through", async () => {
     expect((await transcribe({ redo: true, language: "fr" })).language).toBe("fr");
     expect((await api("GET", "/api/preferences")).body.transcribeLanguage).toBe("ja");
+  });
+
+  it("treats a body that is not an object as an empty one", async () => {
+    for (const body of ["null", "3", '"ja"']) {
+      const res = await fetch(`http://127.0.0.1:${server.port}/api/p/${pid}/transcribe`, { method: "POST", headers: { authorization: `Bearer ${TOKEN}`, "content-type": "application/json" }, body });
+      expect([body, res.status]).toEqual([body, 200]);
+    }
   });
 
   it("refuses what is not a language code", async () => {
