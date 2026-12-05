@@ -52,7 +52,7 @@ export function ExportButton({ editor }: { editor: Editor }) {
             </header>
             <div className="export-body">
               <div className="bar"><i style={{ width: `${Math.round(job.progress * 100)}%` }} /></div>
-              <p className="dim">{clock(job.durationUs, 0)} of video · revision {job.revision} · {ENCODER_NAMES[job.encoder] ?? job.encoder} encoding</p>
+              <p className="dim">{clock(job.durationUs, 0)} of video · revision {job.revision} · {Object.hasOwn(ENCODER_NAMES, job.encoder) ? ENCODER_NAMES[job.encoder] : job.encoder} encoding</p>
               {job.state === "done" && (
                 <p>
                   Saved to <span className="path">{job.outPath}</span>

@@ -47,12 +47,16 @@ export const SENTENCE_END = /[.!?。！？]["')\]」』）]?$/;
 /** Ends in any mark that separates a word from the next one. */
 export const BREAK_MARK = /[.!?,…。！？、，．]["')\]」』）]?$/;
 
-const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}　-〿ー＀-｠]/u;
+// Kana, Han, CJK punctuation (U+3000-303F), the long vowel mark (U+30FC) and full-width forms (U+FF00-FF60).
+// Escaped, because the characters themselves read as one range from the long vowel mark to the full-width end.
+const CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\u3000-\u303F\u30FC\uFF00-\uFF60]/u;
 export const hasCjk = (s: string) => CJK.test(s);
 
 /** Words as running text: Japanese and Chinese are written without spaces between them. */
 export function joinWords(words: string[]): string {
-  return words.reduce((text, w, i) => text + (i && !(CJK.test(text.slice(-1)) && CJK.test(w.charAt(0))) ? " " : "") + w, "");
+  // Whole characters, not UTF-16 halves; two units are enough to hold the last one.
+  const unspaced = (before: string, after: string) => CJK.test(Array.from(before.slice(-2)).at(-1) ?? "") && CJK.test(Array.from(after.slice(0, 2))[0] ?? "");
+  return words.reduce((text, w, i) => text + (i && !unspaced(text, w) ? " " : "") + w, "");
 }
 
 /** How wide a word is on screen, in Latin letters: a full-width character takes about two. */

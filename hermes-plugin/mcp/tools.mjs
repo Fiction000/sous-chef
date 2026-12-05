@@ -104,7 +104,7 @@ function clipSpans(plan) {
 
 // packages/core/dist/language.js
 var normWord = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}']+/gu, "").replace(/ー{2,}/g, "\u30FC");
-var CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}　-〿ー＀-｠]/u;
+var CJK = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\u3000-\u303F\u30FC\uFF00-\uFF60]/u;
 var hasCjk = (s) => CJK.test(s);
 
 // packages/core/dist/transcript.js

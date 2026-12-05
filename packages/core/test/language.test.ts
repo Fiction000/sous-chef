@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyTransaction, captionCues, compile, createProject, fillerSet, groupJapaneseWords, joinWords, parseLanguage, roughCut, searchSequence, sequence, type EngineWord, type Op, type Project, type Transcript, type Word } from "../src/index";
+import { applyTransaction, captionCues, compile, createProject, fillerSet, groupJapaneseWords, hasCjk, joinWords, textWidth, parseLanguage, roughCut, searchSequence, sequence, type EngineWord, type Op, type Project, type Transcript, type Word } from "../src/index";
 
 const S = 1_000_000;
 let n = 0;
@@ -134,6 +134,21 @@ describe("Japanese text", () => {
     expect(joinWords(["設定", "画面", "の"])).toBe("設定画面の");
     expect(joinWords(["VS", "Code", "を", "開く"])).toBe("VS Code を開く");
     expect(joinWords(["open", "it."])).toBe("open it.");
+  });
+
+  it("does not take Korean or private-use characters for Japanese", () => {
+    expect(hasCjk("한국어 텍스트")).toBe(false);
+    expect(hasCjk("\uE000")).toBe(false);
+    expect(joinWords(["한국어", "텍스트"])).toBe("한국어 텍스트");
+    // The edges of the punctuation and full-width ranges.
+    for (const c of ["\u3000", "\u303F", "\u30FC", "\uFF00", "\uFF60"]) expect(hasCjk(c)).toBe(true);
+    for (const c of ["\u2FFF", "\uFFA0", "\uAC00"]) expect(hasCjk(c)).toBe(false);
+  });
+
+  it("reads whole characters beyond the basic plane at a word boundary", () => {
+    expect(joinWords(["𠮷", "野"])).toBe("𠮷野");
+    expect(joinWords(["野", "𠮷"])).toBe("野𠮷");
+    expect(textWidth("𠮷野")).toBe(4);
   });
 
   it("makes captions that fit the picture", () => {
