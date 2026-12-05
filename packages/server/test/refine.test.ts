@@ -27,5 +27,7 @@ describe("word timing from the audio", () => {
     const found = unheardFillers(words, lv);
     expect(found).toHaveLength(1);
     expect(found[0]).toMatchObject({ text: "uh?", startUs: 1500 * ms, guessed: true });
+    // In a Japanese take the guess is written as a Japanese hesitation, so the rough cut knows it.
+    expect(unheardFillers(words, lv, "ja")[0]!.text).toBe("えー?");
   });
 });
